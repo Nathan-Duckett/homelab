@@ -8,3 +8,4 @@ include:
   - ./paperless/compose.yml
   - ./health/compose.yml
   - ./bellows/compose.yml
+  - ./romm/compose.yml

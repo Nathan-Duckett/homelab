@@ -1,0 +1,75 @@
+services:
+  # ROM library, in-browser emulation and save sync
+  romm:
+    image: rommapp/romm:5.5.2
+    container_name: romm
+    restart: unless-stopped
+    # Defaults to root; keep uploads and saves owned by the host user
+    user: 1000:1000
+    # Don't add `init: true`, the image's s6 supervisor has to be pid 1
+    depends_on:
+      romm-db:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ}
+      ROMM_BASE_URL: https://romm.${URL}
+      ROMM_SESSION_SECURE_COOKIE: "true"
+      ROMM_AUTH_SECRET_KEY: ${ROMM_AUTH_SECRET_KEY}
+      ROMM_DB_DRIVER: postgresql
+      DB_HOST: romm-db
+      DB_PORT: 5432
+      DB_NAME: romm
+      DB_USER: romm
+      DB_PASSWD: ${ROMM_DB_PASSWORD}
+      # Pocket ID login, off until its client exists and ROMM_OIDC_ENABLED=true is set in .env
+      OIDC_ENABLED: ${ROMM_OIDC_ENABLED:-false}
+      OIDC_PROVIDER: pocket-id
+      OIDC_CLIENT_ID: ${ROMM_OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${ROMM_OIDC_CLIENT_SECRET:-}
+      OIDC_REDIRECT_URI: https://romm.${URL}/api/oauth/openid
+      OIDC_SERVER_APPLICATION_URL: ${POCKET_ID_URL}
+      # Metadata: Hasheous needs no key, the rest are optional
+      HASHEOUS_API_ENABLED: "true"
+      SCREENSCRAPER_USER: ${SCREENSCRAPER_USER:-}
+      SCREENSCRAPER_PASSWORD: ${SCREENSCRAPER_PASSWORD:-}
+      STEAMGRIDDB_API_KEY: ${STEAMGRIDDB_API_KEY:-}
+      RETROACHIEVEMENTS_API_KEY: ${RETROACHIEVEMENTS_API_KEY:-}
+      # Pick up ROMs copied straight into the library folder
+      ENABLE_SCHEDULED_RESCAN: "true"
+    volumes:
+      # Holds roms/<platform>/ and bios/<platform>/
+      - ${MEDIA_LOCATION}/games:/romm/library
+      # Saves and states: the part worth backing up, along with the database
+      - ${DOCKER_SERVICES_CONFIG_LOCATION}/romm/assets:/romm/assets
+      - ${DOCKER_SERVICES_CONFIG_LOCATION}/romm/config:/romm/config
+      - ${DOCKER_SERVICES_CONFIG_LOCATION}/romm/resources:/romm/resources
+      - ${DOCKER_SERVICES_CONFIG_LOCATION}/romm/redis:/redis-data
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.romm.rule=Host(`romm.${URL}`)
+      - traefik.http.services.romm.loadbalancer.server.port=8080
+      - svc.stack=romm
+    profiles:
+      - romm
+
+  romm-db:
+    image: postgres:17-alpine
+    container_name: romm-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: romm
+      POSTGRES_USER: romm
+      POSTGRES_PASSWORD: ${ROMM_DB_PASSWORD}
+    volumes:
+      - ${DOCKER_SERVICES_CONFIG_LOCATION}/romm/postgresql:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP, which the temporary first-start server does not listen on
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "romm", "-d", "romm"]
+      start_period: 30s
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    labels:
+      - svc.stack=romm
+    profiles:
+      - romm
