@@ -1,0 +1,67 @@
+services:
+  bellows:
+    image: ghcr.io/nathan-duckett/bellows:latest
+    container_name: bellows
+    restart: unless-stopped
+    environment:
+      POCKET_ID_ISSUER: ${POCKET_ID_URL}
+      # Pocket ID OIDC client id(s) whose access tokens Bellows accepts, comma-separated.
+      # Must include Mantle's client id (MANTLE_POCKET_ID_CLIENT_ID).
+      POCKET_ID_AUDIENCE: ${BELLOWS_POCKET_ID_CLIENT_IDS}
+      # Mantle calls Bellows from the browser, so allow its origin.
+      BELLOWS_CORS_ORIGINS: https://mantle.${URL}
+      PLEX_FORWARD_URL_ORIGINS: https://mantle.${URL}
+      BELLOWS_SECRETS_KEY: ${BELLOWS_SECRETS_KEY}
+      DATABASE_URL: jdbc:postgresql://bellows-db:5432/bellows
+      DATABASE_USERNAME: bellows
+      DATABASE_PASSWORD: ${BELLOWS_DB_PASSWORD}
+      GUIDE_URL: https://tv.internal.nduckett.com
+      TZ: ${TZ}
+    depends_on:
+      bellows-db:
+        condition: service_healthy
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.bellows.rule=Host(`bellows.${URL}`)
+      - traefik.http.services.bellows.loadbalancer.server.port=8080
+      - svc.stack=bellows
+    profiles:
+      - bellows
+
+  bellows-db:
+    # Major version kept in step with the embedded Postgres used in Bellows' tests.
+    image: postgres:17-alpine
+    container_name: bellows-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: bellows
+      POSTGRES_USER: bellows
+      POSTGRES_PASSWORD: ${BELLOWS_DB_PASSWORD}
+    volumes:
+      - ${DOCKER_SERVICES_CONFIG_LOCATION}/bellows/postgresql:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bellows -d bellows"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    labels:
+      - svc.stack=bellows
+    profiles:
+      - bellows
+
+  mantle:
+    image: ghcr.io/nathan-duckett/mantle:latest
+    container_name: mantle
+    restart: unless-stopped
+    environment:
+      # As browsers reach them, not container-internal addresses.
+      BELLOWS_URL: https://bellows.${URL}
+      OIDC_ISSUER: ${POCKET_ID_URL}
+      OIDC_CLIENT_ID: ${MANTLE_POCKET_ID_CLIENT_ID}
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.mantle.rule=Host(`mantle.${URL}`)
+      - traefik.http.services.mantle.loadbalancer.server.port=8080
+      - svc.stack=bellows
+    profiles:
+      - bellows

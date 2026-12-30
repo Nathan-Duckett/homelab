@@ -20,6 +20,7 @@ services:
       - ${MEDIA_LOCATION}/tv:/tv
       - ${DOWNLOADS_LOCATION}:/downloads
     labels:
+      - traefik.enable=true
       - traefik.http.routers.sonarr.rule=Host(`sonarr.${URL}`)
       - traefik.http.services.sonarr.loadbalancer.server.port=8989
   # Radarr installation
@@ -32,6 +33,7 @@ services:
       - ${MEDIA_LOCATION}/movies:/movies
       - ${DOWNLOADS_LOCATION}:/downloads
     labels:
+      - traefik.enable=true
       - traefik.http.routers.radarr.rule=Host(`radarr.${INTERNAL_URL}`)
       - traefik.http.services.radarr.loadbalancer.server.port=7878
   # Lidarr installation
@@ -44,6 +46,7 @@ services:
       - ${MEDIA_LOCATION}/music:/music
       - ${DOWNLOADS_LOCATION}:/downloads
     labels:
+      - traefik.enable=true
       - traefik.http.routers.lidarr.rule=Host(`lidarr.${INTERNAL_URL}`)
       - traefik.http.services.lidarr.loadbalancer.server.port=8686
   bazarr:
@@ -55,6 +58,7 @@ services:
       - ${MEDIA_LOCATION}/movies:/movies
       - ${MEDIA_LOCATION}/tv:/tv
     labels:
+      - traefik.enable=true
       - traefik.http.routers.bazarr.rule=Host(`bazarr.${INTERNAL_URL}`)
       - traefik.http.services.bazarr.loadbalancer.server.port=6767
     
@@ -68,15 +72,33 @@ services:
   #     - traefik.http.routers.huntarr.rule=Host(`huntarr.${INTERNAL_URL}`)
   #     - traefik.http.services.huntarr.loadbalancer.server.port=9705
 
-  overseerr:
+  # Replaces Overseerr, which is no longer maintained
+  seerr:
     <<: *linuxserver-common
-    image: sctx/overseerr:latest
-    container_name: overseerr
+    image: ghcr.io/seerr-team/seerr:latest
+    container_name: seerr
+    init: true
+    networks:
+      default:
+        aliases:
+          # Maintainerr reaches it at http://overseerr:5055
+          - overseerr
     volumes:
-      - ${MEDIA_CONFIG_LOCATION}/overseerr/overseerr:/app/config
+      - ${MEDIA_CONFIG_LOCATION}/seerr:/app/config
+    security_opt:
+      - no-new-privileges
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:5055/api/v1/settings/public || exit 1
+      start_period: 20s
+      timeout: 3s
+      interval: 15s
+      retries: 3
     labels:
-      - traefik.http.routers.overseerr.rule=Host(`overseerr.${URL}`)
-      - traefik.http.services.overseerr.loadbalancer.server.port=5055
+      - traefik.enable=true
+      - traefik.http.routers.seerr.rule=Host(`overseerr.${URL}`)
+      - traefik.http.services.seerr.loadbalancer.server.port=5055
 
   # Jackett installation
   jackett:
@@ -87,6 +109,7 @@ services:
       - ${MEDIA_CONFIG_LOCATION}/jackett/jackett:/config
       - ${DOWNLOADS_LOCATION}:/downloads
     labels:
+      - traefik.enable=true
       - traefik.http.routers.jackett.rule=Host(`jackett.${INTERNAL_URL}`)
       - traefik.http.services.jackett.loadbalancer.server.port=9117
   # Tautulli installation
@@ -98,6 +121,7 @@ services:
       - ${MEDIA_CONFIG_LOCATION}/tautulli/tautulli:/config
       - /var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Logs:/logs
     labels:
+      - traefik.enable=true
       - traefik.http.routers.tautulli.rule=Host(`tautulli.${INTERNAL_URL}`)
       - traefik.http.services.tautulli.loadbalancer.server.port=8181
   # qBittorrent VPN installation
@@ -108,14 +132,18 @@ services:
     privileged: true
     environment:
       - "VPN_ENABLED=yes"
+      - "VPN_CONFIG=aus-aes-128-cbc-udp-dns.ovpn"
       - "LAN_NETWORK=192.168.50.0/24"
       - "NAME_SERVERS=1.1.1.1,8.8.8.8"
       - PUID=1000
       - PGID=1000
+      - VPN_USERNAME=${VPN_USERNAME}
+      - VPN_PASSWORD=${VPN_PASSWORD}
     ports:
       - 8999:8999
       - 8999:8999/udp
     labels:
+      - traefik.enable=true
       - traefik.http.routers.qbittorrent.rule=Host(`qbittorrent.${INTERNAL_URL}`)
       - traefik.http.services.qbittorrent.loadbalancer.server.port=8080
     volumes:
@@ -129,9 +157,8 @@ services:
     volumes:
       - ${MEDIA_CONFIG_LOCATION}/dizquetv:/home/node/app/.dizquetv
     restart: unless-stopped
-    ports:
-      - 30140:8000
     labels:
+      - traefik.enable=true
       - traefik.http.routers.dizquetv.rule=Host(`tv.${INTERNAL_URL}`)
       - traefik.http.services.dizquetv.loadbalancer.server.port=8000
       - svc.stack=media
@@ -144,8 +171,24 @@ services:
     volumes:
       - ${MEDIA_CONFIG_LOCATION}/maintainerr/maintainerr:/opt/data
     labels:
+      - traefik.enable=true
       - traefik.http.routers.maintainerr.rule=Host(`maintainerr.${INTERNAL_URL}`)
       - traefik.http.services.maintainerr.loadbalancer.server.port=6246
+      - svc.stack=media
+
+  audiobookshelf:
+    <<: *linuxserver-common
+    image: ghcr.io/advplyr/audiobookshelf:latest
+    container_name: audiobookshelf
+    user: 1000:1000
+    volumes:
+      - ${MEDIA_CONFIG_LOCATION}/audiobookshelf/config:/config
+      - ${MEDIA_CONFIG_LOCATION}/audiobookshelf/metadata:/metadata
+      - ${MEDIA_LOCATION}/audiobooks:/audiobooks
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.audiobookshelf.rule=Host(`audiobooks.${URL}`)
+      - traefik.http.services.audiobookshelf.loadbalancer.server.port=80
       - svc.stack=media
 
   plex:
@@ -163,5 +206,6 @@ services:
     devices:
      - /dev/dri:/dev/dri
     labels:
+      - traefik.enable=true
       - traefik.http.routers.plex.rule=Host(`plex.${URL}`)
       - traefik.http.services.plex.loadbalancer.server.port=32400

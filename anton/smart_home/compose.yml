@@ -14,6 +14,7 @@ services:
       - TZ=Pacific/Auckland
     privileged: true
     labels:
+      - traefik.enable=true
       - traefik.http.routers.homeassistant.rule=Host(`ha.${URL}`) || Host(`ha.${INTERNAL_URL}`)
       - traefik.http.services.homeassistant.loadbalancer.server.port=8123
       - svc.stack=smart_home
@@ -51,14 +52,13 @@ services:
     volumes:
       - ${DOCKER_SERVICES_CONFIG_LOCATION}/zigbee2mqtt:/app/data
       - /run/udev:/run/udev:ro
-    ports:
-      - 8080:8080
     environment:
       - TZ=Pacific/Auckland
     devices:
       # Access to Zigbee USB dongle
       - /dev/ttyUSB0:/dev/ttyUSB0
     labels:
+      - traefik.enable=true
       - traefik.http.routers.zigbee2mqtt.rule=Host(`zigbee2mqtt.${INTERNAL_URL}`)
       - traefik.http.services.zigbee2mqtt.loadbalancer.server.port=8080
       - svc.stack=smart_home
@@ -86,11 +86,13 @@ services:
         tmpfs:
           size: 1000000000
     ports:
-      - "5000:5000" # Web interface 
+      # Unauthenticated API: loopback only, for Home Assistant (host network)
+      - "127.0.0.1:5000:5000"
       - "1935:1935" # RTMP feeds
       - "8555:8555/tcp" # WebRTC over tcp
       - "8555:8555/udp" # WebRTC over udp
     labels:
+      - traefik.enable=true
       - traefik.http.routers.frigate.rule=Host(`frigate.${INTERNAL_URL}`)
       - traefik.http.services.frigate.loadbalancer.server.port=5000
       - svc.stack=smart_home
@@ -104,6 +106,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     labels:
+      - traefik.enable=true
       - traefik.http.routers.dhelp.rule=Host(`dhelp.${INTERNAL_URL}`)
       - traefik.http.services.dhelp.loadbalancer.server.port=4000
     profiles:

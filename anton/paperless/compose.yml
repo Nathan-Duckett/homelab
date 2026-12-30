@@ -40,6 +40,7 @@ services:
       # Set me to false to disable SSO login and fallback to saved password in Bitwarden
       PAPERLESS_DISABLE_REGULAR_LOGIN: true
     labels:
+      - traefik.enable=true
       - traefik.http.routers.paperless.rule=Host(`paperless.${URL}`)
       - traefik.http.services.paperless.loadbalancer.server.port=8000
       - svc.stack=paperless

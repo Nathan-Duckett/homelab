@@ -19,7 +19,9 @@ services:
       # - "--log.level=DEBUG"
       - "--api.dashboard=true"
       - "--providers.docker=true"
-      - "--providers.docker.exposedbydefault=true"
+      - "--providers.docker.exposedbydefault=false"
+      # Some containers join several networks; always use the one Traefik shares
+      - "--providers.docker.network=reverse_proxy"
       - "--entrypoints.http.address=:80"
       # Autoredirect from http to https
       - "--entrypoints.http.http.redirections.entryPoint.to=https"
@@ -41,6 +43,7 @@ services:
 
     labels:
       # Traefik routing for the dashboard
+      - traefik.enable=true
       - traefik.http.routers.traefik-https.rule=Host(`traefik.${INTERNAL_URL}`)
       - traefik.http.routers.traefik-https.service=api@internal
       - svc.stack=common
@@ -70,6 +73,7 @@ services:
     profiles:
       - common
     labels:
+      - traefik.enable=true
       - traefik.http.routers.pocket-id.rule=Host(`pocket-id.${URL}`)
       # Use the caddy port which proxies both the frontend and backend
       - traefik.http.services.pocket-id.loadbalancer.server.port=1411

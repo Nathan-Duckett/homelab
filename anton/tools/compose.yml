@@ -5,11 +5,13 @@ services:
     hostname: bitwarden.${URL}
     restart: always
     environment:
+      - SIGNUPS_ALLOWED=false
       - YUBICO_CLIENT_ID=${YUBICO_CLIENT_ID}
       - YUBICO_SECRET_KEY=${YUBICO_SECRET_KEY}
     volumes:
       - ${DOCKER_SERVICES_CONFIG_LOCATION}/bitwarden:/data
     labels:
+      - traefik.enable=true
       - traefik.http.routers.bitwarden-ui.rule=Host(`bitwarden.${URL}`)
       - traefik.http.routers.bitwarden-ui.entrypoints=https
       - traefik.http.routers.bitwarden-ui.service=bitwarden-ui
@@ -35,6 +37,7 @@ services:
       - ${DOCKER_SERVICES_CONFIG_LOCATION}/flatnotes:/data
     restart: unless-stopped
     labels:
+      - traefik.enable=true
       - traefik.http.routers.flatnotes.rule=Host(`notes.${URL}`)
       - traefik.http.services.flatnotes.loadbalancer.server.port=8080
       - svc.stack=tools
@@ -49,6 +52,7 @@ services:
     volumes:
       - ${DOCKER_SERVICES_CONFIG_LOCATION}/uptime-kuma:/app/data
     labels:
+      - traefik.enable=true
       - traefik.http.routers.uptime.rule=Host(`up.${URL}`) || Host(`up.${INTERNAL_URL}`)
       - traefik.http.services.uptime.loadbalancer.server.port=3001
       - svc.stack=tools
@@ -60,33 +64,19 @@ services:
     container_name: draw
     restart: unless-stopped 
     labels:
+      - traefik.enable=true
       - traefik.http.routers.draw.rule=Host(`draw.${URL}`)
       - traefik.http.services.draw.loadbalancer.server.port=80
       - svc.stack=tools
     profiles:
       - tools
   
-  homarr:
-    container_name: homarr
-    image: ghcr.io/ajnart/homarr:latest
-    restart: unless-stopped
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock # Optional, only if you want docker integration
-      - ${DOCKER_SERVICES_CONFIG_LOCATION}/homarr/configs:/app/data/configs
-      - ${DOCKER_SERVICES_CONFIG_LOCATION}/homarr/icons:/app/public/icons
-      - ${DOCKER_SERVICES_CONFIG_LOCATION}/homarr/data:/data
-    labels:
-      - traefik.http.routers.homarr.rule=Host(`h.${URL}`)
-      - traefik.http.services.homarr.loadbalancer.server.port=7575
-      - svc.stack=tools
-    profiles:
-      - tools
-
   httpbin:
     container_name: httpbin
     image: kennethreitz/httpbin:latest
     restart: unless-stopped
     labels:
+      - traefik.enable=true
       - traefik.http.routers.httpbin.rule=Host(`httpbin.${URL}`)
       - traefik.http.services.httpbin.loadbalancer.server.port=80
     profiles:

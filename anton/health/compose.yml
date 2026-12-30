@@ -1,0 +1,79 @@
+x-health-common: &health-common
+  profiles:
+    - health
+  labels:
+    - svc.stack=health
+  restart: unless-stopped
+
+services:
+  sparkyfitness-db:
+    <<: *health-common
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: ${SPARKY_FITNESS_DB_NAME}
+      POSTGRES_USER: ${SPARKY_FITNESS_DB_USER}
+      POSTGRES_PASSWORD: ${SPARKY_FITNESS_DB_PASSWORD}
+    volumes:
+      - ${DOCKER_SERVICES_CONFIG_LOCATION}/sparkyfitness/postgresql:/var/lib/postgresql/data
+
+  sparkyfitness-server:
+    <<: *health-common
+    image: codewithcj/sparkyfitness_server:latest
+    environment:
+      SPARKY_FITNESS_LOG_LEVEL: INFO
+      ALLOW_PRIVATE_NETWORK_CORS: false
+      SPARKY_FITNESS_EXTRA_TRUSTED_ORIGINS:
+      SPARKY_FITNESS_DB_USER: ${SPARKY_FITNESS_DB_USER}
+      SPARKY_FITNESS_DB_HOST: sparkyfitness-db
+      SPARKY_FITNESS_DB_NAME: ${SPARKY_FITNESS_DB_NAME}
+      SPARKY_FITNESS_DB_PASSWORD: ${SPARKY_FITNESS_DB_PASSWORD}
+      SPARKY_FITNESS_APP_DB_USER: ${SPARKY_FITNESS_APP_DB_USER:-sparkyapp}
+      SPARKY_FITNESS_APP_DB_PASSWORD: ${SPARKY_FITNESS_APP_DB_PASSWORD}
+      SPARKY_FITNESS_DB_PORT: 5432 # Uses internal container port. Do NOT change this if SPARKY_FITNESS_DB_HOST is using container name.
+      SPARKY_FITNESS_API_ENCRYPTION_KEY: ${SPARKY_FITNESS_API_ENCRYPTION_KEY}
+      # Uncomment the line below and comment the line above to use a file-based secret
+      # SPARKY_FITNESS_API_ENCRYPTION_KEY_FILE: /run/secrets/sparkyfitness_api_key
+
+      BETTER_AUTH_SECRET: ${SPARKY_BETTER_AUTH_SECRET}
+      SPARKY_FITNESS_FRONTEND_URL: https://fit.${URL}
+      SPARKY_FITNESS_DISABLE_SIGNUP: true
+      SPARKY_FITNESS_ADMIN_EMAIL: ${EMAIL} #User with this email can access the admin panel
+    depends_on:
+      - sparkyfitness-db # Backend depends on the database being available
+    volumes:
+      - ${DOCKER_SERVICES_CONFIG_LOCATION}/sparkyfitness/backup:/app/SparkyFitnessServer/backup # Mount volume for backups
+      - ${DOCKER_SERVICES_CONFIG_LOCATION}/sparkyfitness/uploads:/app/SparkyFitnessServer/uploads # Mount volume for Profile pictures and excercise images
+
+  sparkyfitness-frontend:
+    <<: *health-common
+    image: codewithcj/sparkyfitness:latest
+    environment:
+      SPARKY_FITNESS_FRONTEND_URL: https://fit.${URL}
+      SPARKY_FITNESS_SERVER_HOST: sparkyfitness-server # Internal Docker service name for the backend
+      SPARKY_FITNESS_SERVER_PORT: 3010 # Port the backend server listens on
+    depends_on:
+      - sparkyfitness-server # Frontend depends on the server
+    labels:
+      - svc.stack=health
+      - traefik.enable=true
+      - traefik.http.routers.sparkyfitness.rule=Host(`fit.${URL}`)
+      - traefik.http.services.sparkyfitness.loadbalancer.server.port=80
+
+  mealie:
+    <<: *health-common
+    image: ghcr.io/mealie-recipes/mealie:v3.11.0 # 
+    container_name: mealie
+    volumes:
+      - ${DOCKER_SERVICES_CONFIG_LOCATION}/mealie:/app/data/
+    environment:
+      # Set Backend ENV Variables Here
+      ALLOW_SIGNUP: "false"
+      PUID: 1000
+      PGID: 1000
+      TZ: ${TZ}
+      BASE_URL: https://mealie.${URL}
+    labels:
+      - svc.stack=health
+      - traefik.enable=true
+      - traefik.http.routers.mealie.rule=Host(`mealie.${URL}`)
+      - traefik.http.services.mealie.loadbalancer.server.port=9000

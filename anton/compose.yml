@@ -6,3 +6,5 @@ include:
   - ./games/compose.yml
   - ./immich/compose.yml
   - ./paperless/compose.yml
+  - ./health/compose.yml
+  - ./bellows/compose.yml
